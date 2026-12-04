@@ -4,10 +4,10 @@
 
 This project is building a Project Management App. Key features:
 - A user can sign in
-- When signed in, the user sees a Kanban board representing their project
-- The Kanban board has fixed columns that can be renamed
+- When signed in, the user sees their Kanban board
+- Users can add, rename, reorder, and delete columns; only empty columns can be deleted
 - The cards on the Kanban board can be moved with drag and drop, and edited
-- There is an AI chat feature in a sidebar; the AI is able to create / edit / move one or more cards
+- There is an AI chat feature in a sidebar; its conversation persists, and the AI can create, edit, or move one or more cards
 
 ## Limitations
 
@@ -25,7 +25,7 @@ For the MVP, this will run locally (in a docker container)
 - Use "uv" as the package manager for python in the Docker container
 - Use OpenRouter for the AI calls. An OPENROUTER_API_KEY is in .env in the project root
 - Use `openai/gpt-oss-120b` as the model
-- Use SQLLite local database for the database, creating a new db if it doesn't exist
+- Use a local SQLite database, creating a new database if it doesn't exist
 - Start and Stop server scripts for Mac, PC, Linux in scripts/
 
 ## Starting Point

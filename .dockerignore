@@ -1,0 +1,10 @@
+.env
+.git
+**/node_modules
+**/.next
+**/out
+**/__pycache__
+**/.pytest_cache
+**/test-results
+**/coverage
+**/.venv

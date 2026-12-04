@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kanban-studio.local/schemas/database-schema.json",
+  "title": "Kanban Studio SQLite data snapshot",
+  "description": "Logical JSON representation of the proposed relational SQLite data model.",
+  "$comment": "Relational constraints documented in DATABASE.md: primary keys on every id; users.username unique; boards.user_id unique and references users.id; columns.board_id references boards.id with cascade delete and unique (board_id, position); cards.column_id references columns.id with restrict delete and unique (column_id, position); conversations.board_id unique and references boards.id with cascade delete; messages.conversation_id references conversations.id with cascade delete and unique (conversation_id, position).",
+  "type": "object",
+  "properties": {
+    "users": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/user" }
+    },
+    "boards": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/board" }
+    },
+    "columns": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/column" }
+    },
+    "cards": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/card" }
+    },
+    "conversations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/conversation" }
+    },
+    "messages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/message" }
+    }
+  },
+  "required": ["users", "boards", "columns", "cards", "conversations", "messages"],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "user": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "username": { "type": "string", "minLength": 1 },
+        "created_at": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["id", "username", "created_at"],
+      "additionalProperties": false
+    },
+    "board": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "user_id": { "$ref": "#/$defs/id" },
+        "created_at": { "$ref": "#/$defs/timestamp" },
+        "updated_at": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["id", "user_id", "created_at", "updated_at"],
+      "additionalProperties": false
+    },
+    "column": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "board_id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1 },
+        "position": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["id", "board_id", "title", "position"],
+      "additionalProperties": false
+    },
+    "card": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "column_id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1 },
+        "details": { "type": "string" },
+        "position": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["id", "column_id", "title", "details", "position"],
+      "additionalProperties": false
+    },
+    "conversation": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "board_id": { "$ref": "#/$defs/id" },
+        "created_at": { "$ref": "#/$defs/timestamp" },
+        "updated_at": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["id", "board_id", "created_at", "updated_at"],
+      "additionalProperties": false
+    },
+    "message": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "conversation_id": { "$ref": "#/$defs/id" },
+        "role": { "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1 },
+        "position": { "type": "integer", "minimum": 0 },
+        "created_at": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["id", "conversation_id", "role", "content", "position", "created_at"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -11,12 +11,32 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import { ChatSidebar } from "@/components/ChatSidebar";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
-import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
+import { NewColumnForm } from "@/components/NewColumnForm";
+import { moveCard, type BoardData } from "@/lib/kanban";
+import {
+  createCard,
+  createColumn,
+  deleteCard,
+  deleteColumn,
+  fetchBoard,
+  moveCardTo,
+  reorderColumn,
+  renameColumn,
+  toBoardData,
+  type ApiBoard,
+} from "@/lib/board-api";
 
-export const KanbanBoard = () => {
-  const [board, setBoard] = useState<BoardData>(() => initialData);
+type Status = "loading" | "ready" | "error";
+
+const emptyBoard: BoardData = { columns: [], cards: {} };
+
+export const KanbanBoard = ({ onLogout }: { onLogout?: () => void }) => {
+  const [board, setBoard] = useState<BoardData>(emptyBoard);
+  const [status, setStatus] = useState<Status>("loading");
+  const [error, setError] = useState("");
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -25,7 +45,42 @@ export const KanbanBoard = () => {
     })
   );
 
-  const cardsById = useMemo(() => board.cards, [board.cards]);
+  useEffect(() => {
+    let active = true;
+    fetchBoard()
+      .then((apiBoard) => {
+        if (active) {
+          setBoard(toBoardData(apiBoard));
+          setStatus("ready");
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setError("Unable to load the board.");
+          setStatus("error");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const applyApiBoard = (apiBoard: ApiBoard) => {
+    setBoard(toBoardData(apiBoard));
+  };
+
+  const runAction = async (action: () => Promise<ApiBoard>, previousBoard?: BoardData) => {
+    setError("");
+    try {
+      const apiBoard = await action();
+      applyApiBoard(apiBoard);
+    } catch (reason) {
+      if (previousBoard) {
+        setBoard(previousBoard);
+      }
+      setError(reason instanceof Error ? reason.message : "Unable to save changes.");
+    }
+  };
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveCardId(event.active.id as string);
@@ -39,57 +94,66 @@ export const KanbanBoard = () => {
       return;
     }
 
-    setBoard((prev) => ({
-      ...prev,
-      columns: moveCard(prev.columns, active.id as string, over.id as string),
-    }));
+    const activeId = active.id as string;
+    const overId = over.id as string;
+    const previousBoard = board;
+    const nextColumns = moveCard(board.columns, activeId, overId);
+    const targetColumn = nextColumns.find((column) => column.cardIds.includes(activeId));
+    if (!targetColumn) {
+      return;
+    }
+
+    setBoard({ ...board, columns: nextColumns });
+    const position = targetColumn.cardIds.indexOf(activeId);
+    void runAction(() => moveCardTo(activeId, targetColumn.id, position), previousBoard);
   };
 
   const handleRenameColumn = (columnId: string, title: string) => {
-    setBoard((prev) => ({
-      ...prev,
-      columns: prev.columns.map((column) =>
-        column.id === columnId ? { ...column, title } : column
-      ),
-    }));
+    void runAction(() => renameColumn(columnId, title), board);
+  };
+
+  const handleMoveColumn = (columnId: string, direction: "left" | "right") => {
+    const index = board.columns.findIndex((column) => column.id === columnId);
+    const targetIndex = direction === "left" ? index - 1 : index + 1;
+    if (index === -1 || targetIndex < 0 || targetIndex >= board.columns.length) {
+      return;
+    }
+    void runAction(() => reorderColumn(columnId, targetIndex), board);
+  };
+
+  const handleDeleteColumn = (columnId: string) => {
+    void runAction(() => deleteColumn(columnId), board);
+  };
+
+  const handleAddColumn = (title: string) => {
+    void runAction(() => createColumn(title), board);
   };
 
   const handleAddCard = (columnId: string, title: string, details: string) => {
-    const id = createId("card");
-    setBoard((prev) => ({
-      ...prev,
-      cards: {
-        ...prev.cards,
-        [id]: { id, title, details: details || "No details yet." },
-      },
-      columns: prev.columns.map((column) =>
-        column.id === columnId
-          ? { ...column, cardIds: [...column.cardIds, id] }
-          : column
-      ),
-    }));
+    void runAction(() => createCard(columnId, title, details || "No details yet."), board);
   };
 
-  const handleDeleteCard = (columnId: string, cardId: string) => {
-    setBoard((prev) => {
-      return {
-        ...prev,
-        cards: Object.fromEntries(
-          Object.entries(prev.cards).filter(([id]) => id !== cardId)
-        ),
-        columns: prev.columns.map((column) =>
-          column.id === columnId
-            ? {
-                ...column,
-                cardIds: column.cardIds.filter((id) => id !== cardId),
-              }
-            : column
-        ),
-      };
-    });
+  const handleDeleteCard = (_columnId: string, cardId: string) => {
+    void runAction(() => deleteCard(cardId), board);
   };
 
-  const activeCard = activeCardId ? cardsById[activeCardId] : null;
+  const activeCard = activeCardId ? board.cards[activeCardId] : null;
+
+  if (status === "loading") {
+    return (
+      <main className="p-8 text-sm text-[var(--gray-text)]">Loading your board...</main>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <main className="p-8 text-sm">
+        <p role="alert" className="text-red-700">
+          {error || "Unable to load the board."}
+        </p>
+      </main>
+    );
+  }
 
   return (
     <div className="relative overflow-hidden">
@@ -116,9 +180,18 @@ export const KanbanBoard = () => {
                 Focus
               </p>
               <p className="mt-2 text-lg font-semibold text-[var(--primary-blue)]">
-                One board. Five columns. Zero clutter.
+                One board. Your columns. Zero clutter.
               </p>
             </div>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="rounded-full border border-[var(--stroke)] px-4 py-2 text-sm font-semibold text-[var(--primary-blue)]"
+              >
+                Sign out
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-4">
             {board.columns.map((column) => (
@@ -131,34 +204,47 @@ export const KanbanBoard = () => {
               </div>
             ))}
           </div>
+          {error && (
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+          )}
         </header>
 
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCorners}
-          onDragStart={handleDragStart}
-          onDragEnd={handleDragEnd}
-        >
-          <section className="grid gap-6 lg:grid-cols-5">
-            {board.columns.map((column) => (
-              <KanbanColumn
-                key={column.id}
-                column={column}
-                cards={column.cardIds.map((cardId) => board.cards[cardId])}
-                onRename={handleRenameColumn}
-                onAddCard={handleAddCard}
-                onDeleteCard={handleDeleteCard}
-              />
-            ))}
-          </section>
-          <DragOverlay>
-            {activeCard ? (
-              <div className="w-[260px]">
-                <KanbanCardPreview card={activeCard} />
-              </div>
-            ) : null}
-          </DragOverlay>
-        </DndContext>
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCorners}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+          >
+            <section className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-6">
+              {board.columns.map((column, index) => (
+                <KanbanColumn
+                  key={column.id}
+                  column={column}
+                  cards={column.cardIds.map((cardId) => board.cards[cardId])}
+                  canMoveLeft={index > 0}
+                  canMoveRight={index < board.columns.length - 1}
+                  onRename={handleRenameColumn}
+                  onMove={handleMoveColumn}
+                  onDelete={handleDeleteColumn}
+                  onAddCard={handleAddCard}
+                  onDeleteCard={handleDeleteCard}
+                />
+              ))}
+              <NewColumnForm onAdd={handleAddColumn} />
+            </section>
+            <DragOverlay>
+              {activeCard ? (
+                <div className="w-[260px]">
+                  <KanbanCardPreview card={activeCard} />
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+          <ChatSidebar onBoardUpdate={applyApiBoard} />
+        </div>
       </main>
     </div>
   );

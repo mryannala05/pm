@@ -174,3 +174,7 @@ cython_debug/
 
 .DS_Store
 
+# Local SQLite data (runtime and e2e)
+backend/data/
+backend/.e2e-data/
+
